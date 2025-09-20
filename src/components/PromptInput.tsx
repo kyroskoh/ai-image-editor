@@ -39,7 +39,7 @@ export default function PromptInput({ onSubmit, isProcessing = false, disabled =
               onChange={(e) => setPrompt(e.target.value)}
               onKeyDown={handleKeyDown}
               placeholder="e.g., Make the sky more blue, add a sunset, remove the background, make it more artistic..."
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 resize-none transition-colors"
+              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 resize-none transition-colors text-black placeholder-gray-400 bg-white focus:text-black"
               rows={3}
               disabled={disabled || isProcessing}
             />
