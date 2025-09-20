@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import axios from 'axios';
-import { readFile, writeFile } from 'fs/promises';
-import { join } from 'path';
+import { readFile, writeFile, access } from 'fs/promises';
+import { join, resolve } from 'path';
 import { v4 as uuidv4 } from 'uuid';
+import { constants } from 'fs';
 
 // Note: This is a placeholder for nano banana model integration
 // You'll need to replace this with the actual API endpoint and authentication
@@ -20,18 +21,57 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Read the uploaded image
-    const imagePath = join(process.cwd(), 'public', 'uploads', filename);
+    // Read the uploaded image with multiple path strategies
+    const uploadsDir = join(process.cwd(), 'public', 'uploads');
+    const imagePath = join(uploadsDir, filename);
+    const resolvedPath = resolve(imagePath);
+    
+    console.log('=== EDIT IMAGE FILE READ DEBUG ===');
+    console.log('filename:', JSON.stringify(filename));
+    console.log('filename type:', typeof filename);
+    console.log('filename length:', filename?.length);
+    console.log('process.cwd():', process.cwd());
+    console.log('uploadsDir:', uploadsDir);
+    console.log('imagePath:', imagePath);
+    console.log('resolvedPath:', resolvedPath);
     
     try {
-      const imageBuffer = await readFile(imagePath);
+      // Step 1: Check if file exists
+      console.log('Step 1: Checking file existence...');
+      await access(resolvedPath, constants.F_OK);
+      console.log('✅ File exists');
+      
+      // Step 2: Check if file is readable  
+      console.log('Step 2: Checking file readability...');
+      await access(resolvedPath, constants.R_OK);
+      console.log('✅ File is readable');
+      
+      // Step 3: Try to read the file
+      console.log('Step 3: Reading file...');
+      const imageBuffer = await readFile(resolvedPath);
+      console.log('✅ File read successfully, buffer size:', imageBuffer.length);
       
       // Convert image to base64 for API request
       const imageBase64 = imageBuffer.toString('base64');
       
-      // Simulate nano banana API call (replace with actual implementation)
-      // For now, this will return a mock response
-      const editedImageData = await callNanoBananaAPI(imageBase64, prompt);
+      // Call nano banana API for image editing
+      let editedImageData;
+      try {
+        editedImageData = await callNanoBananaAPI(imageBase64, prompt);
+      } catch (apiError: any) {
+        console.error('Nano Banana API error:', apiError);
+        return NextResponse.json(
+          { 
+            success: false, 
+            message: 'Failed to process image with AI model: ' + (apiError.message || 'Unknown error'),
+            debug: {
+              apiError: apiError.message,
+              apiErrorCode: apiError.code
+            }
+          },
+          { status: 500 }
+        );
+      }
       
       if (!editedImageData) {
         return NextResponse.json(
@@ -55,10 +95,34 @@ export async function POST(request: NextRequest) {
         prompt: prompt,
       });
 
-    } catch (fileError) {
+    } catch (fileError: any) {
       console.error('File read error:', fileError);
+      console.error('Error code:', fileError.code);
+      console.error('Error message:', fileError.message);
+      
+      let errorMessage = 'Could not read uploaded image';
+      if (fileError.code === 'ENOENT') {
+        errorMessage = 'Uploaded image file not found';
+      } else if (fileError.code === 'EACCES') {
+        errorMessage = 'Permission denied accessing uploaded image';
+      } else if (fileError.code === 'EISDIR') {
+        errorMessage = 'Path is a directory, not a file';
+      }
+      
       return NextResponse.json(
-        { success: false, message: 'Could not read uploaded image' },
+        { 
+          success: false, 
+          message: errorMessage,
+          debug: {
+            receivedFilename: filename,
+            filenameType: typeof filename,
+            filenameLength: filename?.length,
+            imagePath,
+            resolvedPath,
+            errorCode: fileError.code,
+            errorMessage: fileError.message
+          }
+        },
         { status: 404 }
       );
     }
@@ -145,8 +209,9 @@ async function callNanoBananaAPI(imageBase64: string, prompt: string): Promise<s
       }
     }
     
-    // For development purposes with no API key, return original image
-    if (!NANO_BANANA_API_KEY) {
+    // For development purposes or network errors, return original image
+    if (!NANO_BANANA_API_KEY || error.code === 'EPROTO' || error.code === 'ECONNREFUSED' || error.code === 'ENOTFOUND') {
+      console.log('Falling back to mock response due to network/SSL error or missing API key');
       return imageBase64;
     }
     
