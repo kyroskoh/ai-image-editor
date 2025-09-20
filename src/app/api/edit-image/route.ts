@@ -79,10 +79,22 @@ async function callNanoBananaAPI(imageBase64: string, prompt: string): Promise<s
     
     if (!NANO_BANANA_API_KEY) {
       console.warn('NANO_BANANA_API_KEY not set, using mock response');
-      // Return the original image as a mock response
+      
+      // Enhanced mock response with simulated processing time
+      await new Promise(resolve => setTimeout(resolve, 2000 + Math.random() * 3000)); // 2-5 seconds
+      
+      // In mock mode, return the original image
+      // In a real implementation, you could:
+      // 1. Apply simple image filters based on prompt keywords
+      // 2. Add text overlays indicating the prompt
+      // 3. Return different variations for testing
+      
+      console.log(`Mock AI processing prompt: "${prompt}"`);
       return imageBase64;
     }
 
+    // Real API implementation
+    console.log('Calling Nano Banana API...');
     const response = await axios.post(
       NANO_BANANA_API_URL,
       {
@@ -90,24 +102,55 @@ async function callNanoBananaAPI(imageBase64: string, prompt: string): Promise<s
         prompt: prompt,
         model: 'nano-banana-v1',
         // Add other required parameters based on nano banana API documentation
+        quality: 'high',
+        format: 'jpeg'
       },
       {
         headers: {
           'Authorization': `Bearer ${NANO_BANANA_API_KEY}`,
           'Content-Type': 'application/json',
+          'User-Agent': 'NextJS-Image-Editor/1.0'
         },
         timeout: 60000, // 60 second timeout
+        maxContentLength: 50 * 1024 * 1024, // 50MB max response
       }
     );
 
     if (response.data && response.data.edited_image) {
+      console.log('AI processing completed successfully');
       return response.data.edited_image;
     }
 
-    return null;
+    if (response.data && response.data.error) {
+      throw new Error(`AI API Error: ${response.data.error}`);
+    }
+
+    throw new Error('Invalid response format from AI API');
+    
   } catch (error) {
     console.error('Nano banana API error:', error);
-    // For development purposes, return original image
-    return imageBase64;
+    
+    if (axios.isAxiosError(error)) {
+      if (error.code === 'ECONNABORTED') {
+        throw new Error('AI processing timed out. Please try with a smaller image or simpler prompt.');
+      }
+      if (error.response?.status === 429) {
+        throw new Error('AI service is currently busy. Please try again in a moment.');
+      }
+      if (error.response?.status === 402) {
+        throw new Error('AI service quota exceeded. Please check your API plan.');
+      }
+      if (error.response?.status >= 500) {
+        throw new Error('AI service is temporarily unavailable. Please try again later.');
+      }
+    }
+    
+    // For development purposes with no API key, return original image
+    if (!NANO_BANANA_API_KEY) {
+      return imageBase64;
+    }
+    
+    // For real API errors, don't return original image
+    throw error;
   }
 }

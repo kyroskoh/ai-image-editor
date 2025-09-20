@@ -114,6 +114,7 @@ export default function Home() {
           {/* Image Upload */}
           <ImageUpload
             onImageUpload={handleImageUpload}
+            onError={setError}
             uploadedImage={uploadedImageUrl}
           />
 
@@ -170,7 +171,6 @@ export default function Home() {
           <p className="text-sm text-gray-500">
             Built with Next.js, Tailwind CSS, and AI-powered image editing
           </p>
-        </div>
         </div>
       </div>
     </div>

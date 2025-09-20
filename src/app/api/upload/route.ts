@@ -3,6 +3,11 @@ import { writeFile, mkdir } from 'fs/promises';
 import { join } from 'path';
 import { v4 as uuidv4 } from 'uuid';
 
+// Configuration constants
+const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
+const ALLOWED_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp'];
+const ALLOWED_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
+
 export async function POST(request: NextRequest) {
   try {
     const formData = await request.formData();
@@ -15,16 +20,45 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Validate file type
-    if (!file.type.startsWith('image/')) {
+    // Validate file size
+    if (file.size > MAX_FILE_SIZE) {
       return NextResponse.json(
-        { success: false, message: 'File must be an image' },
+        { success: false, message: `File size exceeds ${MAX_FILE_SIZE / 1024 / 1024}MB limit` },
         { status: 400 }
       );
     }
 
-    // Create unique filename
-    const fileExtension = file.name.split('.').pop();
+    if (file.size === 0) {
+      return NextResponse.json(
+        { success: false, message: 'File appears to be empty' },
+        { status: 400 }
+      );
+    }
+
+    // Validate file type
+    if (!ALLOWED_TYPES.includes(file.type)) {
+      return NextResponse.json(
+        { 
+          success: false, 
+          message: `File type not supported. Please use: ${ALLOWED_EXTENSIONS.join(', ')}` 
+        },
+        { status: 400 }
+      );
+    }
+
+    // Validate file extension
+    const fileExtension = file.name.split('.').pop()?.toLowerCase();
+    if (!fileExtension || !ALLOWED_EXTENSIONS.includes(fileExtension)) {
+      return NextResponse.json(
+        { 
+          success: false, 
+          message: `Invalid file extension. Please use: ${ALLOWED_EXTENSIONS.join(', ')}` 
+        },
+        { status: 400 }
+      );
+    }
+
+    // Create unique filename with normalized extension
     const uniqueFilename = `${uuidv4()}.${fileExtension}`;
     
     // Create uploads directory if it doesn't exist
